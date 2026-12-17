@@ -1,0 +1,945 @@
+{
+  "name": "Medicine Delivery Drone",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "medicine-delivery",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -208,
+        -448
+      ],
+      "id": "9808770c-6043-48e4-b0b3-3546081d4a62",
+      "name": "Webhook",
+      "webhookId": "0ec95d8f-6b45-4f6e-a81c-f615ebd1b4ae"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.body.village }}",
+        "guardrails": {
+          "custom": {
+            "guardrail": [
+              {
+                "name": "Allowed Location",
+                "threshold": 0.7,
+                "prompt": "Flag the text if it is not exactly one of these villages: Village A, Village B, Village C. Ignore capital letters."
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.guardrails",
+      "typeVersion": 2,
+      "position": [
+        128,
+        -192
+      ],
+      "id": "2ea0d244-9c34-4ce6-8c25-adb90683c4ba",
+      "name": "Guardrails"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        128,
+        128
+      ],
+      "id": "8a058e6b-6c19-4cf4-882c-c04dfefb8ea2",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7Ua01q4q0VXl4q5L",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const src = $('Webhook').isExecuted\n  ? $('Webhook').first().json\n  : $('Sample request').first().json;\n\nreturn [{ json: src.body ?? src }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        368,
+        64
+      ],
+      "id": "764b4541-52eb-4590-8216-cea7d7acc6d6",
+      "name": "Order"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        272
+      ],
+      "id": "31e08dbe-7204-47a6-a836-b46281767948",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7Ua01q4q0VXl4q5L",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Gets current wind speed\t",
+        "jsCode": "return JSON.stringify({ wind_kmh: 18 });"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        976,
+        272
+      ],
+      "id": "6247ed38-693c-4dc4-bd4d-86347d15cefa",
+      "name": "check_weather"
+    },
+    {
+      "parameters": {
+        "description": "Gets available drones",
+        "jsCode": "return JSON.stringify([\n  { id: 'Q-01', type: 'Quadcopter', max_load: 1, range_km: 10, max_wind: 25, battery: 100 },\n  { id: 'H-01', type: 'Hexacopter', max_load: 3, range_km: 20, max_wind: 35, battery: 100 },\n  { id: 'V-01', type: 'VTOL', max_load: 2, range_km: 60, max_wind: 45, battery: 90 }\n]);"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        1072,
+        368
+      ],
+      "id": "d909ab94-0fd1-4371-8dd9-2fe633a70544",
+      "name": "check_drone"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Plan this delivery: {{ JSON.stringify($('Order').first().json) }}\nNumber of past deliveries to this village: {{ $('Past Deliveries').all().filter(i => i.json.village).length }}\nReview feedback: {{ $json.feedback || 'none' }}",
+        "options": {
+          "systemMessage": "You plan medicine deliveries by drone. Always use both tools.\nA drone is eligible only if:\n1. weight_kg is within max_load\n2. wind is within max_wind\n3. battery is at least (distance_km x 2 / range_km x 100) + 20\nA drone used on a past delivery is still eligible.\nOnly exclude a drone if the review feedback names it.\nFrom eligible drones, choose the first in this order: Quadcopter, Hexacopter, VTOL.\nIf none is eligible, set drone_type to \"None\".\nIn \"reason\", explain the choice and mention the number of past deliveries.\nReply with only JSON, no other text, in this format:\n{\"drone_id\":\"\",\"drone_type\":\"\",\"battery_now\":0,\"battery_needed\":0,\"reason\":\"\"}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        816,
+        64
+      ],
+      "id": "3fe45a50-1afc-4fc8-b0aa-5c38ca413a9a",
+      "name": "planner"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    body: {\n      village: 'Village A',\n      medicine: 'Insulin',\n      weight_kg: 1.5,\n      distance_km: 6,\n      urgency: 'high'\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -96,
+        -192
+      ],
+      "id": "4a86ba7d-a5aa-41e1-ba11-48dfe770c719",
+      "name": "Sample request"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        -192
+      ],
+      "id": "f850c9a9-4e76-4c23-8621-78eabe180e08",
+      "name": "Manual Trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7bf7dd9b-41a3-4257-a124-b44aa087338b",
+              "name": "status",
+              "value": "Rejected",
+              "type": "string"
+            },
+            {
+              "id": "09f27d3e-3b34-4954-ab57-c61988e34132",
+              "name": "reason",
+              "value": "Delivery not allowed to this location",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -64,
+        0
+      ],
+      "id": "1ed3f329-d872-44a9-be6d-9ad8bca459cc",
+      "name": "Rejected"
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.output;\nconst match = text.match(/\\{[\\s\\S]*\\}/);\nif (!match) throw new Error('Planner did not return JSON');\nreturn [{ json: JSON.parse(match[0]) }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        64
+      ],
+      "id": "36483847-8b13-4f3f-9dd5-ca037c071cdf",
+      "name": "Format output"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1408,
+        496
+      ],
+      "id": "901e7be9-2724-4184-ae45-9362fe99bd0e",
+      "name": "Google Gemini Chat Model2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7Ua01q4q0VXl4q5L",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Review this plan: {{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "You are a drone safety reviewer. Reject only if safe is false or battery_now is below battery_needed.\nReply with only JSON: {\"approved\":true,\"feedback\":\"\"}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1536,
+        288
+      ],
+      "id": "ebc51993-28ff-4b6a-9b4d-5f524793575d",
+      "name": "critic"
+    },
+    {
+      "parameters": {
+        "jsCode": "const plan = $('Battery Check').last().json;\nconst review = JSON.parse($input.first().json.output.match(/\\{[\\s\\S]*\\}/)[0]);\nconst approved = plan.safe && review.approved;\n\nreturn [{ json: { ...plan, approved,\n  feedback: approved ? '' : `${plan.drone_id} rejected: ${plan.problem || review.feedback}. Choose another drone.` } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1888,
+        288
+      ],
+      "id": "633b329c-562b-4a12-ab23-9aadd4face04",
+      "name": "Review Result"
+    },
+    {
+      "parameters": {
+        "jsCode": "const order = $('Order').first().json;\nconst plan = $input.first().json;\nconst wind = 18;\nconst RESERVE = 20;\n\nconst drones = {\n  'Q-01': { type: 'Quadcopter', max_load: 1, range_km: 10, max_wind: 25, battery: 100 },\n  'H-01': { type: 'Hexacopter', max_load: 3, range_km: 20, max_wind: 35, battery: 100 },\n  'V-01': { type: 'VTOL',       max_load: 2, range_km: 60, max_wind: 45, battery: 90 }\n};\n\nconst d = drones[plan.drone_id];\nif (!d) {\n  return [{ json: { ...plan, safe: false, problem: 'No valid drone' } }];\n}\n\nconst trip = Math.round(order.distance_km * 2 / d.range_km * 100);\nconst needed = trip + RESERVE;\n\nconst problems = [];\nif (order.weight_kg > d.max_load) problems.push('Load too heavy');\nif (wind > d.max_wind) problems.push('Wind too strong');\nif (d.battery === 0) problems.push('Battery fully drained (0%), drone cannot take off');\nelse if (d.battery < needed) problems.push(`Battery ${d.battery}% is below ${needed}% needed`);\n\nreturn [{ json: {\n  ...plan,\n  drone_type: d.type,\n  wind,\n  battery_now: d.battery,\n  battery_trip: trip,\n  battery_needed: needed,\n  battery_after_trip: d.battery - trip,\n    battery_status: d.battery === 0 ? 'DRAINED - cannot take off'\n    : d.battery < needed ? 'LOW - not enough for this trip'\n    : 'OK',\n  safe: problems.length === 0,\n  problem: problems.join(', ')\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        288
+      ],
+      "id": "0f9e5743-4c35-4d05-9621-91acc2a25f4a",
+      "name": "Battery Check"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "6ae320c2-4f60-484b-8646-55f0875ab29e",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2112,
+        288
+      ],
+      "id": "0eb98b8f-5cf7-4175-af3a-423cc61419a5",
+      "name": "Plan Safe"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "9d591df6-1b72-4719-a3dd-cca1a7bea035",
+              "leftValue": "={{$runIndex < 2 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2336,
+        384
+      ],
+      "id": "d233b52b-9636-4214-a6b0-976c3092f156",
+      "name": "Retry"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a21c6d2b-1a53-4206-9e74-3e190d875414",
+              "name": "status",
+              "value": "Delivery blocked: no safe drone found",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2560,
+        480
+      ],
+      "id": "555d764d-2e30-43ca-a9d2-ba1020dbab5a",
+      "name": "Blocked"
+    },
+    {
+      "parameters": {
+        "jsCode": "const plan = $input.first().json;\nconst order = $('Order').first().json;\nconst reasons = [];\n\nif (order.urgency === 'high') reasons.push('High urgency');\nif (plan.battery_after_trip < 30) reasons.push('Low battery after trip');\n\nreturn [{ json: {\n  ...plan,\n  village: order.village,\n  medicine: order.medicine,\n  urgency: order.urgency,\n  high_risk: reasons.length > 0,\n  risk_reason: reasons.join(', ') || 'None'\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2336,
+        192
+      ],
+      "id": "ddd18dba-6937-411b-9117-f977393026f6",
+      "name": "Risk Check"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "5dabb1cb-7a10-480b-b7be-8d9bcf50f0f2",
+              "leftValue": "={{ $json.high_risk }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2560,
+        192
+      ],
+      "id": "0c86b5b7-b086-43f0-8c78-3513f8d4a6d0",
+      "name": "High Risk"
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "Manager Approval",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve"
+                  },
+                  {
+                    "option": "Reject"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.3,
+      "position": [
+        2784,
+        96
+      ],
+      "id": "64ba0079-b623-4d08-95d1-8ecf0372592d",
+      "name": "Manager Approval",
+      "webhookId": "447adc91-4013-4dd8-977e-24a2146b9fa7"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "a7799b65-7822-4e8d-89a4-215554e3e206",
+              "leftValue": "={{ $json.Decision === 'Approve' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3008,
+        96
+      ],
+      "id": "4f866f4f-f54e-47d2-b16e-65bbfa98b631",
+      "name": "Approved?",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Risk Check').first().json;\nreturn [{ json: {\n  status: 'Dispatched',\n  village: p.village,\n  drone_id: p.drone_id,\n  drone_type: p.drone_type,\n  battery_now: p.battery_now + '%',\n  battery_after_trip: p.battery_after_trip + '%',\n  approval: p.high_risk ? 'Approved by manager' : 'Auto-approved (low risk)'\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3232,
+        0
+      ],
+      "id": "ec4b41b8-d902-4a81-8c11-8701a62457fe",
+      "name": "Dispatch"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "399fe336-b927-4fca-a107-1a4a7c00098f",
+              "name": "status",
+              "value": "Cancelled by manager",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        3232,
+        192
+      ],
+      "id": "de4e4d8b-a8ba-42bf-894c-56ee2defdb92",
+      "name": "Cancelled"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "fXxe9DWsjnUySX3b",
+          "mode": "list",
+          "cachedResultName": "delivery_history",
+          "cachedResultUrl": "/projects/Jyi5pdg1gsvGSfSx/datatables/fXxe9DWsjnUySX3b"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "village": "={{ $json.village }}",
+            "drone_id": "={{ $json.drone_id }}",
+            "drone_type": "={{ $json.drone_type }}",
+            "battery_after_trip": "={{ $json.battery_after_trip }}",
+            "approval": "={{ $json.approval }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "village",
+              "displayName": "village",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "drone_id",
+              "displayName": "drone_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "drone_type",
+              "displayName": "drone_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "battery_after_trip",
+              "displayName": "battery_after_trip",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "approval",
+              "displayName": "approval",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3456,
+        0
+      ],
+      "id": "75a1cdaa-7cd7-4932-a0f3-429779c86b1e",
+      "name": "Delivery"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "fXxe9DWsjnUySX3b",
+          "mode": "list",
+          "cachedResultName": "delivery_history",
+          "cachedResultUrl": "/projects/Jyi5pdg1gsvGSfSx/datatables/fXxe9DWsjnUySX3b"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "village",
+              "keyValue": "={{ $json.village }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        592,
+        64
+      ],
+      "id": "72a24b65-7d14-437b-a09b-dc5f8d83896c",
+      "name": "Past Deliveries",
+      "alwaysOutputData": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Guardrails": {
+      "main": [
+        [
+          {
+            "node": "Order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Guardrails",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order": {
+      "main": [
+        [
+          {
+            "node": "Past Deliveries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "planner",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_weather": {
+      "ai_tool": [
+        [
+          {
+            "node": "planner",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_drone": {
+      "ai_tool": [
+        [
+          {
+            "node": "planner",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "planner": {
+      "main": [
+        [
+          {
+            "node": "Format output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample request": {
+      "main": [
+        [
+          {
+            "node": "Guardrails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sample request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format output": {
+      "main": [
+        [
+          {
+            "node": "Battery Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "critic",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "critic": {
+      "main": [
+        [
+          {
+            "node": "Review Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Battery Check": {
+      "main": [
+        [
+          {
+            "node": "critic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review Result": {
+      "main": [
+        [
+          {
+            "node": "Plan Safe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Safe": {
+      "main": [
+        [
+          {
+            "node": "Risk Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry": {
+      "main": [
+        [
+          {
+            "node": "planner",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Blocked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Risk Check": {
+      "main": [
+        [
+          {
+            "node": "High Risk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High Risk": {
+      "main": [
+        [
+          {
+            "node": "Manager Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manager Approval": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cancelled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch": {
+      "main": [
+        [
+          {
+            "node": "Delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Past Deliveries": {
+      "main": [
+        [
+          {
+            "node": "planner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Guardrails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3c32d905-0a5a-43f6-b5ec-11f4cf760cbd",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c2dc4a064f5e2715cbfdb3e0ed89a0f23a3bb6a4b549603e9e3db6a4e79425df"
+  },
+  "nodeGroups": [],
+  "id": "vqnbgTgOXj4eRWJ8",
+  "tags": []
+}

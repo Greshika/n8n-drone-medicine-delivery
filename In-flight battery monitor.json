@@ -1,0 +1,203 @@
+{
+  "name": "In-flight battery monitor",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -192,
+        -64
+      ],
+      "id": "76537256-6b69-40e6-a7a9-b615b24d5a82",
+      "name": "Drone In-Flight Monitor"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { body: {\n  drone_id: 'H-01',\n  drone_type: 'Hexacopter',\n  village: 'Village A',\n  battery_now: 0,\n  distance_from_base_km: 5,\n  drain_per_km: 60\n} } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        32,
+        0
+      ],
+      "id": "c8a031ff-3e74-4d87-bb2f-0843f386df96",
+      "name": "Sample Telemetry"
+    },
+    {
+      "parameters": {
+        "jsCode": "const t = $input.first().json.body ?? $input.first().json;\nconst MARGIN = 10;\nconst LAND_AT = 15;\n\nconst needHome = t.distance_from_base_km * t.drain_per_km;\nlet action, message;\n\nif (t.battery_now <= 0) {\n  action = 'EMERGENCY';\n  message = 'Battery fully drained (0%). Drone has lost power. Alert manager with last known location and send backup drone.';\n} else if (t.battery_now <= LAND_AT) {\n  action = 'LAND';\n  message = `Battery ${t.battery_now}% is critical. Land at the nearest safe point now.`;\n} else if (t.battery_now <= needHome + MARGIN) {\n  action = 'RETURN';\n  message = `Battery ${t.battery_now}% is at the point of no return. Turn back to base now.`;\n} else {\n  action = 'CONTINUE';\n  message = 'Battery is enough to finish and get home.';\n}\n\nconst backups = { 'H-01': 'V-01 (VTOL)', 'V-01': 'H-01 (Hexacopter)', 'Q-01': 'H-01 (Hexacopter)' };\n\nreturn [{ json: {\n  ...t,\n  battery_needed_to_return: needHome + MARGIN,\n  action,\n  message,\n  backup_drone: action === 'EMERGENCY' || action === 'LAND' ? (backups[t.drone_id] ?? 'None') : 'Not needed',\n  needs_alert: action !== 'CONTINUE'\n} }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        -64
+      ],
+      "id": "fa220fe0-544c-4b92-9bb5-1abeb564f870",
+      "name": "Flight Monitor"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "dd5811d4-0296-4076-af9a-dc36008ca7ed",
+              "leftValue": "={{ $json.needs_alert }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        640,
+        -64
+      ],
+      "id": "a3b621a4-7e89-4eda-bd7f-40e07d42d608",
+      "name": "Needs Alert"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "722089f3-81ed-47ee-aa01-e035e19d2bb2",
+              "name": "alert",
+              "value": "={{ $json.action }}",
+              "type": "string"
+            },
+            {
+              "id": "35e408a6-6979-45d1-aeb5-33dbf7f6a00d",
+              "name": "drone",
+              "value": "={{ $json.drone_id }} ({{ $json.drone_type }})",
+              "type": "string"
+            },
+            {
+              "id": "87fec0fc-49fe-41fa-9cb8-02707070e245",
+              "name": "details",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            },
+            {
+              "id": "28e95d8e-e59d-4775-af40-f7fe6ac42da3",
+              "name": "backup_drone",
+              "value": "={{ $json.backup_drone }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        864,
+        -160
+      ],
+      "id": "fa740902-d895-4444-a075-bb59ea9c902b",
+      "name": "Alert Manager"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "drone-telemetry",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -16,
+        -176
+      ],
+      "id": "0e6714ce-2439-472b-8f85-b5bf6c78045d",
+      "name": "Webhook",
+      "webhookId": "f3f91454-2474-4046-ad2a-388e2fa540d3"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Drone In-Flight Monitor": {
+      "main": [
+        [
+          {
+            "node": "Sample Telemetry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Telemetry": {
+      "main": [
+        [
+          {
+            "node": "Flight Monitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flight Monitor": {
+      "main": [
+        [
+          {
+            "node": "Needs Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Alert": {
+      "main": [
+        [
+          {
+            "node": "Alert Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Flight Monitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3ca1477e-ed3e-4387-800a-8e4bbb21b452",
+  "meta": {
+    "instanceId": "c2dc4a064f5e2715cbfdb3e0ed89a0f23a3bb6a4b549603e9e3db6a4e79425df"
+  },
+  "nodeGroups": [],
+  "id": "2vtnRytI79zj4AOh",
+  "tags": []
+}
